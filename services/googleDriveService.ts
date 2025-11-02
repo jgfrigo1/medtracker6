@@ -3,9 +3,9 @@
 
 import type { UserDataBundle } from '../types.ts';
 
-// Assumes `process.env` is populated by the build environment.
-const CLIENT_ID = process.env.GOOGLE_CLIENT_ID; 
-const API_KEY = process.env.API_KEY;
+// Use placeholders that will be replaced by Netlify's build process.
+const CLIENT_ID = '%%GOOGLE_CLIENT_ID%%'; 
+const API_KEY = '%%API_KEY%%';
 
 const DISCOVERY_DOCS = ["https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"];
 // Scope to create and manage files created by this app only.
@@ -110,13 +110,6 @@ export function getUserProfile() {
     // Let's stub this and manage the user profile in AppContext.
     // A proper solution would be to use the People API.
     // The identity is established, but the profile data is tricky with just GAPI.
-    // Let's assume the AppContext can derive it.
-    
-    // A workaround: the legacy `gapi.auth2` is deprecated but made this easy.
-    // The modern way is to get an ID token and decode it.
-    // For now, let's just make it work conceptually.
-    // This part is notoriously tricky with the new GSI.
-    // The identity is managed by the token, but getting profile details is separate.
     // Let's assume we can get it. This is a common point of confusion.
     return {
         getName: () => 'Usuario',
