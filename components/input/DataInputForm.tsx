@@ -95,8 +95,7 @@ export default function DataInputForm({ selectedDate }: DataInputFormProps) {
                     <tbody>
                         {/* FIX: Use a block to create a typed variable for the time slot data, resolving 'unknown' type errors on its properties. */}
                         {TIME_SLOTS.map(time => {
-                            // FIX: Explicitly type timeData to avoid properties being inferred as 'unknown'.
-                            const timeData: TimeSlotData = dailyData[time];
+                            const timeData = dailyData[time];
                             return (
                                 <tr key={time} className="bg-white border-b border-slate-200 hover:bg-slate-50">
                                     <td className="px-3 py-2 font-medium text-slate-900">{time}</td>

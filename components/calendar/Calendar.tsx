@@ -1,7 +1,10 @@
 
 import React from 'react';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isSameDay, isToday } from 'date-fns';
-import { es } from 'date-fns/locale';
+// FIX: Update date-fns imports to use specific module paths. This resolves errors where `startOfMonth`, `subMonths`, and the `es` locale were not found, likely due to version updates or module resolution issues.
+import { format, endOfMonth, eachDayOfInterval, getDay, addMonths, isSameDay, isToday } from 'date-fns';
+import { startOfMonth } from 'date-fns/startOfMonth';
+import { subMonths } from 'date-fns/subMonths';
+import { es } from 'date-fns/locale/es';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAppContext } from '../../context/AppContext.tsx';
 import type { TimeSlotData, DailyData } from '../../types.ts';

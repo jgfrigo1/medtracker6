@@ -1,7 +1,7 @@
 
-import React, { createContext, useContext, ReactNode, useState, useEffect, useCallback } from 'react';
-import type { AppContextType, HealthData, StandardPattern, DailyData, UserDataBundle } from '../types.ts';
-import * as googleDrive from '../services/googleDriveService.ts';
+import React, { createContext, useContext, ReactNode, useState, useEffect, useRef, useCallback } from 'react';
+import type { AppContextType, HealthData, StandardPattern, DailyData, UserDataBundle, UserProfile } from '../types.ts';
+import { initGoogleClient, signIn, signOut, loadData, saveData, getUserProfile } from '../services/googleDriveService.ts';
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -21,106 +21,139 @@ const defaultUserDataBundle: UserDataBundle = {
 
 export const AppProvider = ({ children }: AppProviderProps) => {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
-    const [isLoading, setIsLoading] = useState(true);
+    const [isLoading, setIsLoading] = useState(true); // Tracks initial client readiness
+    const [isDataLoading, setIsDataLoading] = useState(false); // Tracks data fetch from drive
+    const [isSaving, setIsSaving] = useState(false);
+    const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
     const [healthData, setHealthData] = useState<HealthData>(defaultHealthData);
     const [medications, setMedications] = useState<string[]>(defaultMedications);
     const [standardPattern, setStandardPattern] = useState<StandardPattern>(defaultStandardPattern);
+    
+    // Refs to hold the latest state for debounced save function
+    const healthDataRef = useRef(healthData);
+    const medicationsRef = useRef(medications);
+    const standardPatternRef = useRef(standardPattern);
+    const authRef = useRef(isAuthenticated);
 
-    const loadDataFromDrive = useCallback(async () => {
-        setIsLoading(true);
+    useEffect(() => { healthDataRef.current = healthData; }, [healthData]);
+    useEffect(() => { medicationsRef.current = medications; }, [medications]);
+    useEffect(() => { standardPatternRef.current = standardPattern; }, [standardPattern]);
+    useEffect(() => { authRef.current = isAuthenticated; }, [isAuthenticated]);
+
+    const saveDataTimeout = useRef<number | null>(null);
+
+    const saveDataToDrive = useCallback(() => {
+        if (saveDataTimeout.current) {
+            clearTimeout(saveDataTimeout.current);
+        }
+        saveDataTimeout.current = window.setTimeout(async () => {
+            if (!authRef.current) return;
+            setIsSaving(true);
+            const dataBundle: UserDataBundle = {
+                healthData: healthDataRef.current,
+                medications: medicationsRef.current,
+                standardPattern: standardPatternRef.current,
+            };
+            try {
+                await saveData(dataBundle);
+            } catch (error) {
+                console.error("Failed to save data to Google Drive:", error);
+                // Optionally, notify the user of the failure
+            } finally {
+                setIsSaving(false);
+            }
+        }, 2000); // 2-second debounce
+    }, []);
+
+    const loadInitialUserData = async () => {
+        setIsDataLoading(true);
         try {
-            const data = await googleDrive.loadData(defaultUserDataBundle);
+            const profile = await getUserProfile();
+            setUserProfile(profile);
+            const data = await loadData(defaultUserDataBundle);
             setHealthData(data.healthData || defaultHealthData);
             setMedications(data.medications || defaultMedications);
             setStandardPattern(data.standardPattern || defaultStandardPattern);
         } catch (error) {
-            console.error("Failed to load data from Google Drive", error);
+            console.error("Failed to load user data:", error);
+            // Handle error, maybe sign out user or show a message
         } finally {
-            setIsLoading(false);
+            setIsDataLoading(false);
         }
+    };
+
+    const handleAuthChange = useCallback((isSignedIn: boolean) => {
+        setIsAuthenticated(isSignedIn);
+        if (isSignedIn) {
+            loadInitialUserData();
+        } else {
+            // Reset state on logout
+            setUserProfile(null);
+            setHealthData(defaultHealthData);
+            setMedications(defaultMedications);
+            setStandardPattern(defaultStandardPattern);
+        }
+        setIsLoading(false); // Google Client is ready
     }, []);
 
     useEffect(() => {
-        const handleAuthChange = (isSignedIn: boolean) => {
-            setIsAuthenticated(isSignedIn);
-            if (isSignedIn) {
-                loadDataFromDrive();
-            } else {
-                setHealthData(defaultHealthData);
-                setMedications(defaultMedications);
-                setStandardPattern(defaultStandardPattern);
-                setIsLoading(false);
-            }
-        };
-        googleDrive.initGoogleClient(handleAuthChange);
-    }, [loadDataFromDrive]);
-    
-    const saveDataToDrive = useCallback(async (data: UserDataBundle) => {
-        if (!isAuthenticated) return;
-        try {
-            await googleDrive.saveData(data);
-        } catch (error) {
-            console.error("Failed to save data to Google Drive", error);
-        }
-    }, [isAuthenticated]);
+        initGoogleClient(handleAuthChange);
+    }, [handleAuthChange]);
 
-    const login = () => {
-        googleDrive.signIn();
+
+    const googleSignIn = () => {
+        signIn();
     };
 
     const logout = () => {
-        googleDrive.signOut();
+        signOut();
     };
 
     const updateHealthData = async (date: string, data: DailyData) => {
-        const newHealthData = { ...healthData, [date]: data };
-        setHealthData(newHealthData);
-        await saveDataToDrive({ healthData: newHealthData, medications, standardPattern });
+        setHealthData(prev => ({ ...prev, [date]: data }));
+        saveDataToDrive();
     };
 
     const addMedication = async (med: string) => {
         if (!medications.includes(med)) {
-            const newMedications = [...medications, med].sort();
-            setMedications(newMedications);
-            await saveDataToDrive({ healthData, medications: newMedications, standardPattern });
+            setMedications(prev => [...prev, med].sort());
+            saveDataToDrive();
         }
     };
 
     const editMedication = async (oldMed: string, newMed: string) => {
-        const newHealthData: HealthData = JSON.parse(JSON.stringify(healthData));
-        for (const date in newHealthData) {
-            for (const time in newHealthData[date]) {
-                const slot = newHealthData[date][time];
-                if (slot && Array.isArray(slot.medications)) {
-                   slot.medications = slot.medications.map(m => (m === oldMed ? newMed : m));
-                }
+        const newHealthData: HealthData = {};
+        for (const date in healthData) {
+            newHealthData[date] = {};
+            for (const time in healthData[date]) {
+                newHealthData[date][time] = {
+                    ...healthData[date][time],
+                    medications: healthData[date][time].medications.map(m => (m === oldMed ? newMed : m))
+                };
             }
         }
 
-        const newStandardPattern: StandardPattern = JSON.parse(JSON.stringify(standardPattern));
-        for (const time in newStandardPattern) {
-            if (Array.isArray(newStandardPattern[time])) {
-                newStandardPattern[time] = newStandardPattern[time].map(m => (m === oldMed ? newMed : m));
-            }
+        const newStandardPattern: StandardPattern = {};
+        for (const time in standardPattern) {
+            newStandardPattern[time] = standardPattern[time].map(m => (m === oldMed ? newMed : m));
         }
 
-        const newMedications = medications.map(m => (m === oldMed ? newMed : m)).sort();
-        
         setHealthData(newHealthData);
         setStandardPattern(newStandardPattern);
-        setMedications(newMedications);
-        await saveDataToDrive({ healthData: newHealthData, medications: newMedications, standardPattern: newStandardPattern });
+        setMedications(prev => prev.map(m => (m === oldMed ? newMed : m)).sort());
+        saveDataToDrive();
     };
 
     const deleteMedication = async (medToDelete: string) => {
-        const newHealthData: HealthData = JSON.parse(JSON.stringify(healthData));
-        for (const date in newHealthData) {
-            for (const time in newHealthData[date]) {
-                 const slot = newHealthData[date][time];
-                 if (slot && Array.isArray(slot.medications)) {
-                    slot.medications = slot.medications.filter(m => m !== medToDelete)
-                 }
+        const newHealthData: HealthData = {};
+        for (const date in healthData) {
+            newHealthData[date] = {};
+            for (const time in healthData[date]) {
+                newHealthData[date][time] = {
+                    ...healthData[date][time],
+                    medications: healthData[date][time].medications.filter(m => m !== medToDelete)
+                };
             }
         }
         
@@ -132,27 +165,28 @@ export const AppProvider = ({ children }: AppProviderProps) => {
             }
         }
         
-        const newMedications = medications.filter(m => m !== medToDelete);
-
         setHealthData(newHealthData);
         setStandardPattern(newStandardPattern);
-        setMedications(newMedications);
-        await saveDataToDrive({ healthData: newHealthData, medications: newMedications, standardPattern: newStandardPattern });
+        setMedications(prev => prev.filter(m => m !== medToDelete));
+        saveDataToDrive();
     };
     
     const updateStandardPattern = async (pattern: StandardPattern) => {
         setStandardPattern(pattern);
-        await saveDataToDrive({ healthData, medications, standardPattern: pattern });
+        saveDataToDrive();
     };
     
     const value: AppContextType = {
         isAuthenticated,
-        login: login as any, // Cast to avoid changing the type definition for now
+        googleSignIn,
         logout,
         healthData,
         medications,
         standardPattern,
         isLoading,
+        isDataLoading,
+        isSaving,
+        userProfile,
         updateHealthData,
         addMedication,
         editMedication,

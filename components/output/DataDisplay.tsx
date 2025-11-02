@@ -73,9 +73,8 @@ export default function DataDisplay({ selectedDate }: DataDisplayProps) {
 
     // If there is data, but none of it is numeric for the chart, render a list view instead.
     if (!hasNumericData) {
-        // FIX: Explicitly type the destructured 'data' parameter to resolve 'unknown' type errors.
         const entriesWithData = Object.entries(normalizedDailyData)
-            .filter(([, data]: [string, TimeSlotData]) => data.medications.length > 0 || !!data.comments)
+            .filter(([, data]) => data.medications.length > 0 || !!data.comments)
             .sort(([timeA], [timeB]) => timeA.localeCompare(timeB));
 
         return (

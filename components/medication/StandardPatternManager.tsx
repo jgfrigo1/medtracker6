@@ -78,7 +78,7 @@ export default function StandardPatternManager() {
                                      <select
                                         multiple
                                         value={pattern[time] || []}
-                                        onChange={(e) => handleMedicationChange(time, Array.from(e.target.selectedOptions, (option: HTMLOptionElement) => option.value))}
+                                        onChange={(e) => handleMedicationChange(time, Array.from(e.target.selectedOptions, option => option.value))}
                                         className="w-full p-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 h-24"
                                     >
                                         {medications.map(med => <option key={med} value={med}>{med}</option>)}

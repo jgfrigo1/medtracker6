@@ -10,21 +10,29 @@ export type HealthData = Record<string, DailyData>;
 
 export type StandardPattern = Record<string, string[]>;
 
-// FIX: Add UserDataBundle type for Google Drive data synchronization.
 export interface UserDataBundle {
     healthData: HealthData;
     medications: string[];
     standardPattern: StandardPattern;
 }
 
+export interface UserProfile {
+    name: string;
+    email: string;
+    picture: string;
+}
+
 export interface AppContextType {
     isAuthenticated: boolean;
-    login: (password: string) => Promise<boolean>;
+    googleSignIn: () => void;
     logout: () => void;
     healthData: HealthData;
     medications: string[];
     standardPattern: StandardPattern;
     isLoading: boolean;
+    isDataLoading: boolean;
+    isSaving: boolean;
+    userProfile: UserProfile | null;
     updateHealthData: (date: string, data: DailyData) => Promise<void>;
     addMedication: (med: string) => Promise<void>;
     editMedication: (oldMed: string, newMed: string) => Promise<void>;

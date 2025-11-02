@@ -8,14 +8,32 @@ import DataDisplay from './components/output/DataDisplay.tsx';
 import MedicationManager from './components/medication/MedicationManager.tsx';
 import StandardPatternManager from './components/medication/StandardPatternManager.tsx';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
-import { Calendar as CalendarIcon, List as ListIcon, ClipboardList as ClipboardListIcon, BarChart2 as BarChart2Icon, Edit as EditIcon, Power as PowerIcon } from 'lucide-react';
+// FIX: The 'es' locale for date-fns should be imported from its specific module path in recent versions of the library to resolve the export error.
+import { es } from 'date-fns/locale/es';
+import { Calendar as CalendarIcon, List as ListIcon, ClipboardList as ClipboardListIcon, BarChart2 as BarChart2Icon, Edit as EditIcon, Power as PowerIcon, Loader } from 'lucide-react';
 
 type View = 'tracker' | 'medications' | 'pattern';
 type TrackerTab = 'input' | 'chart';
 
+const UserDisplay = ({ user, isSaving }: { user: any, isSaving: boolean }) => (
+    <div className="flex items-center gap-3">
+        {isSaving && (
+            <div className="flex items-center gap-2 text-sm text-slate-500">
+                <Loader size={16} className="animate-spin" />
+                <span className="hidden sm:inline">Guardando...</span>
+            </div>
+        )}
+        <div className="text-right hidden sm:block">
+            <div className="font-semibold text-sm text-slate-700">{user.name}</div>
+            <div className="text-xs text-slate-500">{user.email}</div>
+        </div>
+        {user.picture && <img src={user.picture} alt="User" className="w-9 h-9 rounded-full" />}
+    </div>
+);
+
+
 export default function App() {
-    const { isAuthenticated, logout, isLoading } = useAppContext();
+    const { isAuthenticated, logout, isLoading, isDataLoading, userProfile, isSaving } = useAppContext();
     const [currentDate, setCurrentDate] = useState(new Date()); // For calendar month view
     const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
     const [view, setView] = useState<View>('tracker');
@@ -37,13 +55,21 @@ export default function App() {
     if (isLoading) {
         return (
             <div className="flex items-center justify-center min-h-screen bg-slate-100">
-                <div className="text-slate-500">Cargando aplicación...</div>
+                <div className="text-slate-500">Inicializando aplicación...</div>
             </div>
         );
     }
 
     if (!isAuthenticated) {
         return <LoginScreen />;
+    }
+    
+    if (isDataLoading) {
+        return (
+            <div className="flex items-center justify-center min-h-screen bg-slate-100">
+                <div className="text-slate-500">Cargando datos desde Google Drive...</div>
+            </div>
+        );
     }
 
     const selectedDateString = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : null;
@@ -110,7 +136,7 @@ export default function App() {
                         </div>
                         
                         <div className="flex-grow overflow-y-auto min-h-[60vh]">
-                            {isLoading ? (
+                            {isDataLoading ? (
                                 <div className="flex items-center justify-center h-full text-slate-500"><p>Cargando datos...</p></div>
                             ) : selectedDateString ? (
                                 <>
@@ -150,6 +176,7 @@ export default function App() {
                                 </button>
                              </nav>
                              <div className="w-px h-6 bg-slate-200 mx-2 hidden sm:block"></div>
+                             {userProfile && <UserDisplay user={userProfile} isSaving={isSaving} />}
                             <button onClick={logout} className="flex items-center gap-2 p-2 text-sm font-medium rounded-full text-red-600 hover:bg-red-50 transition-colors" title="Cerrar sesión">
                                 <PowerIcon size={18}/>
                             </button>
